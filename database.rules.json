@@ -1,0 +1,10 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "mindex_db": {
+      ".read": true,
+      ".write": true
+    }
+  }
+}

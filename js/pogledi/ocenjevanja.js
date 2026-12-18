@@ -1,0 +1,18 @@
+import { html, useState, Ik, Gumb, Polje, Vnos, Glava, Izbira, Preklop, Prazno, Znacka, Predmet, Ucitelj, odpri, zapri, obvesti, potrdi, jeSkrbnik, smem, Zapora, mojiRazredi } from '../ui.js';
+import { S, P, L, zapisi, zdaj, noviId } from '../baza.js';
+import { razvrsti, razrediPo, datL, dat, prost, ponedeljek, VRSTE, dvt } from '../domena.js';
+
+const ucim = () => Object.entries(S.razredi).flatMap(([r, R]) => Object.entries(R.predmeti || {}).filter(([, x]) => x.u === S.jaz).map(([p]) => ({ r, p })));
+function Novo() {
+  const M = ucim(), [m, sm] = useState(`${M[0].r}|${M[0].p}`), [d, sd] = useState(''), [t, st] = useState('P'), [o, so] = useState(''), [r, p] = m.split('|');
+  const dr = Object.values(S.L.ocenjevanja).filter(x => x.r === r && x.t === 'P'), danes = S.dan?.datum, pr = d && prost(d, S.nastavitve);
+  const e = !d ? '' : d < danes ? 'Datum je že mimo.' : pr ? `Ta dan ni pouka (${pr}).` : '';
+  const opoz = !d || e || t !== 'P' ? '' : dr.some(x => x.d === d) ? 'Razred ima ta dan že pisno ocenjevanje. Običajno je dovoljeno eno na dan.' : dr.filter(x => ponedeljek(x.d) === ponedeljek(d)).length >= 2 ? 'Razred ima ta teden že dve pisni ocenjevanji.' : d && S.urnik[r] && !Object.values(S.urnik[r]['d' + dvt(d)] || {}).includes(p) ? 'Predmeta ta dan ni na urniku razreda.' : '';
+  const shrani = async () => { if (!smem()) return obvesti('Šolski dan ni odprt ali nisi na delu.', 'napaka'); await zapisi({ [L('ocenjevanja', noviId())]: { r, p, d, t, o: o.trim() || null, u: S.jaz, ts: zdaj() } }); zapri(); obvesti('Ocenjevanje je napovedano.'); };
+  return html`<div class="kup"><${Polje} n="Razred in predmet"><${Izbira} v=${m} na=${sm} m=${M.map(x => [`${x.r}|${x.p}`, `${S.razredi[x.r].ime}, ${S.predmeti[x.p].n}`])}/><//><${Polje} n="Datum" napaka=${e}><${Vnos} type="date" v=${d} na=${sd} min=${danes}/><//><${Polje} n="Način"><${Preklop} v=${t} na=${st} m=${Object.entries(VRSTE)}/><//><${Polje} n="Vsebina"><${Vnos} v=${o} na=${so}/><//>${opoz && html`<div class="zapora"><${Ik} i="opozorilo"/>${opoz}</div>`}<div class="noga"><${Gumb} onClick=${() => zapri()}>Prekliči<//><${Gumb} vrsta="glavni" disabled=${!d || !!e} onClick=${shrani}>Napovej<//></div></div>`;
+}
+export function Ocenjevanja() {
+  const Y = P(), dn = S.dan?.datum || S.nastavitve.zacetek, dost = razvrsti(S.razredi, razrediPo).filter(r => jeSkrbnik() || mojiRazredi().includes(r.id)).map(r => r.id), [f, sf] = useState('p'), v = razvrsti(Y.ocenjevanja, (a, b) => a.d < b.d ? -1 : 1).filter(o => dost.includes(o.r) && (f === 'p' ? o.d >= dn : o.d < dn)); if (f !== 'p') v.reverse();
+  return html`<${Glava} n="Ocenjevanja"><${Gumb} vrsta="glavni" i="plus" disabled=${!smem() || !ucim().length} onClick=${() => odpri(Novo, { n: 'Napovej ocenjevanje', sirina: 480 })}>Napovej ocenjevanje<//><//><${Zapora}/><div class="orodja"><${Preklop} v=${f} na=${sf} m=${[['p', 'Napovedana'], ['m', 'Pretekla']]}/></div>
+    ${v.length ? html`<div class="drsnik"><table class="tab"><thead><tr><th>Datum</th><th>Razred</th><th>Predmet</th><th>Način</th><th>Vsebina</th><th>Učitelj</th><th></th></tr></thead><tbody>${v.map(o => html`<tr key=${o.id}><th>${datL(o.d)}</th><td>${S.razredi[o.r]?.ime}</td><td><${Predmet} p=${o.p}/></td><td>${VRSTE[o.t]}</td><td class="dolg">${o.o || ''}</td><td><${Ucitelj} u=${o.u}/></td><td class="d">${o.u === S.jaz && smem() && html`<${Gumb} mali vrsta="tih" i="smeti" aria-label="Odstrani" onClick=${async () => { if (await potrdi('Odpovej ocenjevanje', `${S.predmeti[o.p]?.n}, ${dat(o.d)}`, 'Odpovej ocenjevanje', true)) await zapisi({ [L('ocenjevanja', o.id)]: null }); }}/>`}</td></tr>`)}</tbody></table></div>` : html`<${Prazno} i="ocenjevanja" n=${f === 'p' ? 'Ni napovedanih ocenjevanj' : 'Ni preteklih ocenjevanj'}/>`}`;
+}
